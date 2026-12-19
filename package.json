@@ -1,0 +1,13 @@
+{
+  "name": "nightos-auth-cloud",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "cd web && npm install && npm run build",
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
