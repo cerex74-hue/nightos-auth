@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { Search, Plus, RefreshCw, Ban, CheckCircle2, History, Webhook, ArrowLeft, X, Shield, Trash2 } from 'lucide-react'
+import { Search, Plus, RefreshCw, Ban, CheckCircle2, History, Webhook, ArrowLeft, X, Shield, Trash2, UploadCloud } from 'lucide-react'
 import { API_BASE, NightWhiteLogo } from '../components/Shared.jsx'
 
 export default function AdminPage({ navigate }) {
@@ -15,8 +15,15 @@ export default function AdminPage({ navigate }) {
   const [webhookUrl, setWebhookUrl] = useState('')
   const [dcClientId, setDcClientId] = useState('')
   const [dcClientSecret, setDcClientSecret] = useState('')
-  const [dcRedirectUri, setDcRedirectUri] = useState('http://127.0.0.1:8788/api/v1/discord/oauth/callback')
+  const defaultRedirect = `${window.location.origin}/api/v1/discord/oauth/callback`
+  const [dcRedirectUri, setDcRedirectUri] = useState(defaultRedirect)
   const [dcHasSecret, setDcHasSecret] = useState(false)
+  const [relVersion, setRelVersion] = useState('2.0.0')
+  const [relUrl, setRelUrl] = useState('')
+  const [relSha256, setRelSha256] = useState('')
+  const [relChangelog, setRelChangelog] = useState('')
+  const [relMandatory, setRelMandatory] = useState(false)
+  const [onlineClients, setOnlineClients] = useState(0)
   const [toast, setToast] = useState('')
   const [logsModal, setLogsModal] = useState(null)
 
@@ -50,8 +57,18 @@ export default function AdminPage({ navigate }) {
         if (data.discordOAuth) {
           setDcClientId(data.discordOAuth.clientId || '')
           setDcHasSecret(Boolean(data.discordOAuth.hasSecret))
-          setDcRedirectUri(data.discordOAuth.redirectUri || 'http://127.0.0.1:8788/api/v1/discord/oauth/callback')
+          const srvUri = data.discordOAuth.redirectUri || ''
+          const isCloud = !window.location.hostname.includes('127.0.0.1') && !window.location.hostname.includes('localhost')
+          setDcRedirectUri(isCloud && (!srvUri || srvUri.includes('127.0.0.1')) ? defaultRedirect : (srvUri || defaultRedirect))
         }
+        if (data.release) {
+          setRelVersion(data.release.version || '2.0.0')
+          setRelUrl(data.release.downloadUrl || '')
+          setRelSha256(data.release.sha256 || '')
+          setRelChangelog(data.release.changelog || '')
+          setRelMandatory(Boolean(data.release.mandatory))
+        }
+        setOnlineClients(Number(data.onlineClients || 0))
         loadLicenses('', 'all')
       } else {
         setAuthErr(data.error)
@@ -177,6 +194,28 @@ export default function AdminPage({ navigate }) {
       if (dcClientSecret) setDcHasSecret(true)
       setDcClientSecret('')
       notify(data.message)
+    }
+  }
+
+  const publishRelease = async () => {
+    const res = await fetch(`${API_BASE}/api/v1/admin/release`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify({
+        version: relVersion,
+        downloadUrl: relUrl,
+        sha256: relSha256,
+        changelog: relChangelog,
+        mandatory: relMandatory,
+      }),
+    })
+    const data = await res.json()
+    if (data.ok) {
+      setOnlineClients(Number(data.pushedTo || 0))
+      notify(data.message)
+    } else {
+      notify(data.error || 'ปล่อยอัปเดตไม่สำเร็จ')
     }
   }
 
@@ -316,6 +355,66 @@ export default function AdminPage({ navigate }) {
             className="h-9 rounded-full bg-[#5865F2] px-4 text-xs font-bold text-white shadow-[0_0_16px_rgba(88,101,242,0.4)] hover:bg-[#4752C4] sm:col-span-3"
           >
             บันทึก Discord OAuth2
+          </button>
+        </div>
+      </div>
+
+      {/* Real-Time Auto-Update Publisher */}
+      <div className="frosted-card mb-5 rounded-2xl p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-bold text-sky-200">
+              <UploadCloud size={15} className="text-sky-400" />
+              ระบบอัปเดตโปรแกรมแบบเรียลไทม์ (Real-Time Auto-Update)
+            </div>
+            <div className="mt-0.5 text-[11px] text-slate-400">
+              กรอกเวอร์ชันใหม่และลิงก์ดาวน์โหลดตรงของไฟล์ .exe (เช่น GitHub Releases) เมื่อกดปล่อยอัปเดต โปรแกรมลูกค้าทุกเครื่องที่เปิดอยู่จะเด้งอัปเดตทันที
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-bold text-emerald-300">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+            เครื่องที่ออนไลน์รอรับอัปเดต: {onlineClients}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+          <input
+            value={relVersion}
+            onChange={(e) => setRelVersion(e.target.value)}
+            placeholder="เวอร์ชัน เช่น 2.0.1"
+            className="h-9 rounded-full border border-white/15 bg-black/55 px-3.5 font-mono text-xs text-white outline-none focus:border-sky-400 sm:col-span-2"
+          />
+          <input
+            value={relUrl}
+            onChange={(e) => setRelUrl(e.target.value)}
+            placeholder="ลิงก์ดาวน์โหลดตรง (.exe) เช่น https://github.com/.../releases/download/v2.0.1/NightOS.exe"
+            className="h-9 rounded-full border border-white/15 bg-black/55 px-3.5 font-mono text-xs text-white outline-none focus:border-sky-400 sm:col-span-6"
+          />
+          <input
+            value={relSha256}
+            onChange={(e) => setRelSha256(e.target.value)}
+            placeholder="SHA-256 (ไม่บังคับ)"
+            className="h-9 rounded-full border border-white/15 bg-black/55 px-3.5 font-mono text-xs text-white outline-none focus:border-sky-400 sm:col-span-4"
+          />
+          <input
+            value={relChangelog}
+            onChange={(e) => setRelChangelog(e.target.value)}
+            placeholder="รายละเอียดการอัปเดต (Changelog)"
+            className="h-9 rounded-full border border-white/15 bg-black/55 px-3.5 text-xs text-white outline-none focus:border-sky-400 sm:col-span-7"
+          />
+          <label className="flex cursor-pointer items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 text-xs text-slate-300 sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={relMandatory}
+              onChange={(e) => setRelMandatory(e.target.checked)}
+              className="accent-sky-400"
+            />
+            บังคับอัปเดต
+          </label>
+          <button
+            onClick={publishRelease}
+            className="h-9 rounded-full bg-gradient-to-r from-sky-500 to-blue-600 px-4 text-xs font-bold text-white shadow-[0_0_18px_rgba(56,189,248,0.4)] hover:brightness-110 sm:col-span-3"
+          >
+            ปล่อยอัปเดตทันที
           </button>
         </div>
       </div>
